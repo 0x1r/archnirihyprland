@@ -1,0 +1,249 @@
+#!/usr/bin/env bash
+# Standalone Setup: Install & Configure BOTH (Niri + Dux Shell) and (Hyprland + Dux Shell)
+# Safe to run on an existing Arch Linux system or called by post-install.sh
+set -euo pipefail
+
+info() { echo -e "\n\033[1;34m==>\033[0m \033[1m$*\033[0m"; }
+
+[[ $EUID -ne 0 ]] || { echo "Run as your normal user (uses sudo)." >&2; exit 1; }
+
+info "Installing Niri, Hyprland, Dux Modular Shell (dms), portals, and terminal..."
+sudo pacman -S --noconfirm --needed \
+  niri \
+  hyprland \
+  dux-shell \
+  xwayland-satellite \
+  xdg-desktop-portal-gtk \
+  xdg-desktop-portal-gnome \
+  xdg-desktop-portal-hyprland \
+  matugen \
+  cava \
+  qt6-multimedia \
+  qt6ct \
+  wtype \
+  kitty \
+  polkit-gnome \
+  grim \
+  slurp \
+  wl-clipboard
+
+# Detect VM guest (QEMU/KVM)
+IS_VM=0
+BLUR_ENABLED="true"
+if [[ "${1:-}" == "--vm" ]] || systemd-detect-virt --vm --quiet 2>/dev/null; then
+  IS_VM=1
+  BLUR_ENABLED="false"
+fi
+
+# Detect Intel iGPU DRM card (0x8086) to prevent Optimus NVIDIA wake-up jitters on Hyprland
+INTEL_CARD=""
+for dev in /sys/class/drm/card[0-9]*/device/vendor; do
+  if [[ -f "$dev" ]] && grep -q "0x8086" "$dev"; then
+    card_name="$(basename "$(dirname "$(dirname "$dev")")")"
+    INTEL_CARD="/dev/dri/${card_name}"
+    break
+  fi
+done
+
+# Initialize Dux Modular Shell (DMS) defaults
+if command -v dms &>/dev/null; then
+  info "Running dms setup..."
+  dms setup || true
+fi
+
+# ------------------------------------------------------------------------------
+# 1. Niri Configuration (~/.config/niri/config.kdl)
+# ------------------------------------------------------------------------------
+NIRI_CFG="${HOME}/.config/niri/config.kdl"
+mkdir -p "$(dirname "$NIRI_CFG")"
+if [[ ! -f "$NIRI_CFG" ]]; then
+  info "Creating smooth Niri + Dux Shell config at $NIRI_CFG..."
+  cat > "$NIRI_CFG" <<'EOF'
+// Niri + Dux Modular Shell (DMS) Configuration
+input {
+    keyboard {
+        xkb {
+            layout "us"
+        }
+    }
+    touchpad {
+        tap
+        natural-scroll
+    }
+}
+
+layout {
+    gaps 8
+    center-focused-column "never"
+    preset-column-widths {
+        proportion 0.33333
+        proportion 0.5
+        proportion 0.66667
+    }
+    default-column-width { proportion 0.5; }
+    focus-ring {
+        width 2
+        active-color "#7aa2f7"
+        inactive-color "#414868"
+    }
+}
+
+animations {
+    slowdown 0.85
+}
+
+prefer-no-csd
+
+spawn-at-startup "dms" "run"
+spawn-at-startup "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
+
+binds {
+    Mod+Return { spawn "kitty"; }
+    Mod+Space  { spawn "dms" "ipc" "call" "spotlight" "toggle"; }
+    Mod+Q      { close-window; }
+    Mod+F      { maximize-column; }
+    Mod+Shift+F { fullscreen-window; }
+
+    Mod+H     { focus-column-left; }
+    Mod+L     { focus-column-right; }
+    Mod+J     { focus-window-down; }
+    Mod+K     { focus-window-up; }
+    Mod+Left  { focus-column-left; }
+    Mod+Right { focus-column-right; }
+    Mod+Down  { focus-window-down; }
+    Mod+Up    { focus-window-up; }
+
+    Mod+Shift+Left  { move-column-left; }
+    Mod+Shift+Right { move-column-right; }
+    Mod+Shift+Down  { move-window-down; }
+    Mod+Shift+Up    { move-window-up; }
+
+    Mod+1 { focus-workspace 1; }
+    Mod+2 { focus-workspace 2; }
+    Mod+3 { focus-workspace 3; }
+    Mod+4 { focus-workspace 4; }
+    Mod+5 { focus-workspace 5; }
+
+    Mod+Shift+1 { move-column-to-workspace 1; }
+    Mod+Shift+2 { move-column-to-workspace 2; }
+    Mod+Shift+3 { move-column-to-workspace 3; }
+    Mod+Shift+4 { move-column-to-workspace 4; }
+    Mod+Shift+5 { move-column-to-workspace 5; }
+
+    Mod+R { switch-preset-column-width; }
+    Mod+Shift+E { quit; }
+}
+EOF
+else
+  info "Keeping existing $NIRI_CFG (ensure 'spawn-at-startup \"dms\" \"run\"' is present)."
+fi
+
+# ------------------------------------------------------------------------------
+# 2. Hyprland Configuration (~/.config/hypr/hyprland.conf)
+# ------------------------------------------------------------------------------
+HYPR_CFG="${HOME}/.config/hypr/hyprland.conf"
+mkdir -p "$(dirname "$HYPR_CFG")"
+if [[ ! -f "$HYPR_CFG" ]]; then
+  info "Creating zero-jitter Hyprland + Dux Shell config at $HYPR_CFG..."
+  {
+    echo "# Hyprland + Dux Modular Shell (DMS) Configuration"
+    echo "monitor=,preferred,auto,1"
+    echo ""
+    if [[ -n "$INTEL_CARD" && $IS_VM -eq 0 ]]; then
+      echo "# Pin Hyprland to Intel iGPU so NVIDIA dGPU stays asleep (prevents Optimus jitters)"
+      echo "env = AQ_DRM_DEVICES,${INTEL_CARD}"
+    fi
+    if [[ $IS_VM -eq 1 ]]; then
+      echo "# VM Guest optimization (prevents invisible cursor in virt-manager)"
+      echo "cursor {"
+      echo "    no_hardware_cursors = true"
+      echo "}"
+    fi
+    cat <<'EOF'
+env = XCURSOR_SIZE,24
+env = QT_QPA_PLATFORMTHEME,qt6ct
+
+exec-once = dms run
+exec-once = /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
+
+input {
+    kb_layout = us
+    follow_mouse = 1
+    touchpad {
+        natural_scroll = true
+        tap-to-click = true
+    }
+}
+
+general {
+    gaps_in = 4
+    gaps_out = 8
+    border_size = 2
+    col.active_border = rgba(7aa2f7ee)
+    col.inactive_border = rgba(414868aa)
+    layout = dwindle
+}
+
+decoration {
+    rounding = 8
+    blur {
+EOF
+    echo "        enabled = ${BLUR_ENABLED}"
+    cat <<'EOF'
+        size = 3
+        passes = 1
+        new_optimizations = true
+    }
+    shadow {
+        enabled = false
+    }
+}
+
+animations {
+    enabled = true
+    bezier = snappy, 0.2, 0.9, 0.2, 1.0
+    animation = windows, 1, 3, snappy, slide
+    animation = workspaces, 1, 3, snappy, slide
+    animation = fade, 1, 2, snappy
+}
+
+misc {
+    vfr = true
+    disable_hyprland_logo = true
+}
+
+$mainMod = SUPER
+
+bind = $mainMod, Return, exec, kitty
+bind = $mainMod, Space, exec, dms ipc call spotlight toggle
+bind = $mainMod, Q, killactive,
+bind = $mainMod, F, fullscreen,
+bind = $mainMod, V, togglefloating,
+bind = $mainMod SHIFT, E, exit,
+
+bind = $mainMod, left, movefocus, l
+bind = $mainMod, right, movefocus, r
+bind = $mainMod, up, movefocus, u
+bind = $mainMod, down, movefocus, d
+
+bind = $mainMod, 1, workspace, 1
+bind = $mainMod, 2, workspace, 2
+bind = $mainMod, 3, workspace, 3
+bind = $mainMod, 4, workspace, 4
+bind = $mainMod, 5, workspace, 5
+
+bind = $mainMod SHIFT, 1, movetoworkspace, 1
+bind = $mainMod SHIFT, 2, movetoworkspace, 2
+bind = $mainMod SHIFT, 3, movetoworkspace, 3
+bind = $mainMod SHIFT, 4, movetoworkspace, 4
+bind = $mainMod SHIFT, 5, movetoworkspace, 5
+
+bindm = $mainMod, mouse:272, movewindow
+bindm = $mainMod, mouse:273, resizewindow
+EOF
+  } > "$HYPR_CFG"
+else
+  info "Keeping existing $HYPR_CFG (ensure 'exec-once = dms run' is present)."
+fi
+
+info "Setup complete! Log out and pick either 'Niri' or 'Hyprland' in your display manager."

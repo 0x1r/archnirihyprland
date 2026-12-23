@@ -1,0 +1,37 @@
+# --- Display Manager & File Manager ---
+sddm
+thunar
+thunar-archive-plugin
+file-roller
+xdg-user-dirs
+xdg-utils
+
+# --- Browsers & Productivity ---
+firefox
+libreoffice-fresh
+obs-studio
+kdenlive
+vlc
+mpv
+nsxiv
+yt-dlp
+
+# --- CLI & Dev Tools ---
+zsh
+zsh-completions
+neovim
+nodejs
+npm
+fastfetch
+htop
+bash-completion
+flatpak
+
+# --- Filesystems, Networking & Fonts ---
+gvfs
+gvfs-smb
+nfs-utils
+inetutils
+dnsutils
+terminus-font
+ttf-fantasque-nerd

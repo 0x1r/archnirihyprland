@@ -1,0 +1,10 @@
+# --- Browsers & Apps ---
+google-chrome
+brave-bin
+visual-studio-code-bin
+sublime-text-4
+telegram-desktop-bin
+
+# --- Fonts ---
+ttf-meslo-nerd-font-powerlevel10k
+ttf-joypixels
