@@ -31,10 +31,23 @@ sudo pacman -Syu --noconfirm
 # 2. Install Niri, Hyprland, and Dux Modular Shell (DMS) + configs
 "${SCRIPT_DIR}/setup-compositors.sh"
 
+IS_VM=0
+if [[ "${1:-}" == "--vm" ]] || systemd-detect-virt --vm --quiet 2>/dev/null; then
+  IS_VM=1
+fi
+
 # 3. Install official repository apps & SDDM
 info "Installing official repository packages..."
-mapfile -t repo_pkgs < <(read_pkglist "${SCRIPT_DIR}/pkglist.txt")
-sudo pacman -S --noconfirm --needed "${repo_pkgs[@]}"
+if [[ $IS_VM -eq 1 ]]; then
+  info "VM detected: installing minimal set (Firefox + essentials)..."
+  sudo pacman -S --noconfirm --needed \
+    sddm thunar thunar-archive-plugin file-roller xdg-user-dirs xdg-utils \
+    firefox zsh zsh-completions neovim fastfetch htop bash-completion \
+    terminus-font ttf-fantasque-nerd
+else
+  mapfile -t repo_pkgs < <(read_pkglist "${SCRIPT_DIR}/pkglist.txt")
+  sudo pacman -S --noconfirm --needed "${repo_pkgs[@]}"
+fi
 
 # 4. Install yay (AUR helper)
 if ! command -v yay &>/dev/null; then
@@ -47,8 +60,16 @@ fi
 
 # 5. Install AUR packages
 info "Installing AUR packages..."
-mapfile -t aur_pkgs < <(read_pkglist "${SCRIPT_DIR}/aurlist.txt")
-yay -S --noconfirm --needed "${aur_pkgs[@]}"
+if [[ $IS_VM -eq 1 ]]; then
+  info "VM detected: installing only Chrome, Telegram, and fonts..."
+  yay -S --noconfirm --needed \
+    google-chrome telegram-desktop-bin \
+    ttf-meslo-nerd-font-powerlevel10k ttf-joypixels
+  rm -rf "${HOME}/.cache/yay/"*
+else
+  mapfile -t aur_pkgs < <(read_pkglist "${SCRIPT_DIR}/aurlist.txt")
+  yay -S --noconfirm --needed "${aur_pkgs[@]}"
+fi
 
 # 6. Enable SDDM (lets you switch between Niri and Hyprland at login)
 info "Enabling SDDM..."

@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+a#!/usr/bin/env bash
 # Standalone Setup: Install & Configure BOTH (Niri + Dux Shell) and (Hyprland + Dux Shell)
 # Safe to run on an existing Arch Linux system or called by post-install.sh
 set -euo pipefail
