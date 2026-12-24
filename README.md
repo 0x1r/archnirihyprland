@@ -3,12 +3,16 @@
 A clean, zero-bloat Arch setup that installs **both** **Niri + Dux Modular Shell (`dux-shell` / `dms`)** and **Hyprland + Dux Modular Shell (`dux-shell` / `dms`)** so you can switch between them at the SDDM login screen and compare them yourself.
 
 ## Option A: Try on Your Current Arch System Right Now
-If you already have Arch installed and just want to test **Niri + Dux** and **Hyprland + Dux** without reinstalling:
+If you already have Arch installed and want to pick your compositor (**Niri**, **Umbriel**, **Hyprland**, **Both**, or **All**) and shell (**Noctalia** or **DMS**):
 ```sh
 chmod +x setup-compositors.sh
-./setup-compositors.sh
+./setup-compositors.sh                  # Interactive prompts for compositor & shell
+./setup-compositors.sh --niri --noctalia # Or pass flags directly
 ```
-Then log out and select **Niri** or **Hyprland** in SDDM.
+Then log out and select your chosen session in SDDM.
+
+## Option C: CachyOS Desktop Edition
+If you installed the **CachyOS Desktop ISO** (KDE Plasma, GNOME, XFCE, etc.), use [`cachyos/setup-cachyos.sh`](cachyos/setup-cachyos.sh) — see [`cachyos/README.md`](cachyos/README.md). It lets you pick **Niri / Umbriel / Hyprland** and **Noctalia / DMS**, leaves GPU drivers to CachyOS `chwd`, and asks whether to **keep or safely remove** your existing desktop environment after installing your new session.
 
 ## Option B: Fresh Arch Install (Two Phases)
 1. **Live ISO (`install.sh`):**
