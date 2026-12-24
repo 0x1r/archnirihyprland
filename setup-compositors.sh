@@ -470,9 +470,9 @@ if [[ $INSTALL_UMBRIEL -eq 1 ]]; then
     UMB_SHOT_OUTPUT="spawn noctalia msg screenshot-fullscreen"
     UMB_SHOT_ALL="spawn noctalia msg screenshot-fullscreen all"
   else
-    UMB_SHOT_REGION='spawn grim -g \"$(slurp)\" - | wl-copy'
-    UMB_SHOT_OUTPUT="spawn grim - | wl-copy"
-    UMB_SHOT_ALL="spawn grim - | wl-copy"
+    UMB_SHOT_REGION='spawn sh -c '\''grim -g \"$(slurp)\" - | wl-copy'\'''
+    UMB_SHOT_OUTPUT="spawn sh -c 'grim - | wl-copy'"
+    UMB_SHOT_ALL="spawn sh -c 'grim - | wl-copy'"
   fi
   if [[ ! -f "$UMBRIEL_CFG" ]]; then
     info "Creating Umbriel + ${SHELL_LABEL} config at $UMBRIEL_CFG..."

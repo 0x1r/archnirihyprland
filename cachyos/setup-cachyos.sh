@@ -77,15 +77,51 @@ if [[ -z "$SHELL_CHOICE" ]]; then
   esac
 fi
 
-# 3. Sync system & verify AUR helper (CachyOS ships paru or yay)
+# 2b. Ask whether this is a bare-minimum "No Desktop" install or an existing Desktop Edition
+HAS_EXISTING_DE=0
+for pkg in plasma-desktop gnome-shell xfce4-session cinnamon mate-session-manager lxqt-session budgie-desktop; do
+  if pacman -Qq "$pkg" &>/dev/null; then
+    HAS_EXISTING_DE=1
+    break
+  fi
+done
+DEFAULT_MODE=1
+[[ $HAS_EXISTING_DE -eq 1 ]] && DEFAULT_MODE=2
+
+echo ""
+echo "How did you install CachyOS?"
+echo "  1) No Desktop / bare-minimum  (optimal clean install — sets up audio, SDDM, AUR helper, skips DE removal)"
+echo "  2) With a Desktop Environment (KDE / GNOME / XFCE — offer to keep or strip it + Baloo)"
+read -rp "Choice [1/2, default ${DEFAULT_MODE}]: " install_mode
+install_mode="${install_mode:-$DEFAULT_MODE}"
+case "$install_mode" in
+  1) INSTALL_MODE="minimal" ;;
+  2) INSTALL_MODE="desktop" ;;
+  *) echo "Invalid choice: $install_mode" >&2; exit 1 ;;
+esac
+
+# 3. Sync system & ensure core essentials + AUR helper (especially on No-Desktop installs)
 info "Updating CachyOS packages..."
 sudo pacman -Syu --noconfirm
+
+if [[ "$INSTALL_MODE" == "minimal" ]]; then
+  info "Bare-minimum mode: ensuring core networking, audio, and build tools..."
+  sudo pacman -S --noconfirm --needed \
+    git base-devel networkmanager \
+    pipewire pipewire-alsa pipewire-pulse wireplumber \
+    polkit xdg-user-dirs
+  sudo systemctl enable NetworkManager 2>/dev/null || true
+fi
 
 AUR_HELPER=""
 if command -v paru &>/dev/null; then
   AUR_HELPER="paru"
 elif command -v yay &>/dev/null; then
   AUR_HELPER="yay"
+elif pacman -Si paru &>/dev/null; then
+  info "Installing paru AUR helper from CachyOS repo..."
+  sudo pacman -S --noconfirm --needed paru
+  AUR_HELPER="paru"
 fi
 
 # 4. Install selected compositor + shell + Kitty + cheatsheet FIRST
@@ -173,7 +209,13 @@ for de_name in "${!DE_CHECKS[@]}"; do
   fi
 done
 
-if [[ ${#DETECTED_DES[@]} -gt 0 ]]; then
+if [[ "$INSTALL_MODE" == "minimal" ]]; then
+  ensure_dm
+  if pacman -Qq cachyos-niri-noctalia &>/dev/null; then
+    warn "Note: 'cachyos-niri-noctalia' meta-package is installed — re-run and pick mode 2 if you want to strip it."
+  fi
+  info "Bare-minimum mode complete: SDDM is enabled and no DE removal was needed."
+elif [[ ${#DETECTED_DES[@]} -gt 0 ]]; then
   echo ""
   echo "===================================================================="
   echo " Existing desktop environment(s) detected: ${DETECTED_DES[*]}"
@@ -244,6 +286,14 @@ else
   ensure_dm
 fi
 
+if [[ "$INSTALL_MODE" == "desktop" ]] && pacman -Qq cachyos-niri-noctalia &>/dev/null; then
+  echo ""
+  read -rp "Meta-package 'cachyos-niri-noctalia' detected. Remove only the meta-package (keeps niri/noctalia)? [y/N]: " rm_meta
+  if [[ "${rm_meta,,}" == "y" ]]; then
+    sudo pacman -R --noconfirm cachyos-niri-noctalia || warn "Could not remove cachyos-niri-noctalia cleanly; check dependencies manually."
+  fi
+fi
+
 # 9. Optional: Strip extra CachyOS GUI bloat (keeps kernel, cachyos-settings, chwd, network, audio intact)
 BLOAT_CANDIDATES=(
   cachyos-hello
@@ -291,5 +341,14 @@ if command -v chwd &>/dev/null; then
   info "Note: CachyOS manages GPU drivers via 'chwd' (run 'sudo chwd -a' if you ever need to auto-detect/fix NVIDIA drivers)."
 fi
 
-info "CachyOS setup complete! Reboot or log out and select '${COMP_CHOICE}' in SDDM."
+case "$COMP_CHOICE" in
+  niri)     SESSION_LABEL="Niri" ;;
+  umbriel)  SESSION_LABEL="Umbriel" ;;
+  hyprland) SESSION_LABEL="Hyprland" ;;
+  both)     SESSION_LABEL="Niri or Hyprland" ;;
+  all)      SESSION_LABEL="Niri, Umbriel, or Hyprland" ;;
+  *)        SESSION_LABEL="$COMP_CHOICE" ;;
+esac
+
+info "CachyOS setup complete! Reboot or log out and select ${SESSION_LABEL} in SDDM."
 info "Press Super + / (or Super + F1) anytime to open your commands cheatsheet!"

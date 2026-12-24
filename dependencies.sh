@@ -18,7 +18,33 @@ PACKAGES=(
   neovim           # Terminal text editor (also listed in pkglist.txt)
 )
 
+AUR_HELPER=""
+if command -v paru &>/dev/null; then AUR_HELPER="paru"
+elif command -v yay &>/dev/null; then AUR_HELPER="yay"
+fi
+
+PACMAN_PKGS=()
+FALLBACK_PKGS=()
+for pkg in "${PACKAGES[@]}"; do
+  if pacman -Si "$pkg" &>/dev/null; then
+    PACMAN_PKGS+=("$pkg")
+  else
+    FALLBACK_PKGS+=("$pkg")
+  fi
+done
+
 info "Installing Nuvio dependencies, Luciole, and Neovim..."
-sudo pacman -S --noconfirm --needed "${PACKAGES[@]}"
+if [[ ${#PACMAN_PKGS[@]} -gt 0 ]]; then
+  sudo pacman -S --noconfirm --needed "${PACMAN_PKGS[@]}"
+fi
+
+if [[ ${#FALLBACK_PKGS[@]} -gt 0 ]]; then
+  if [[ -n "$AUR_HELPER" ]]; then
+    info "Installing packages from AUR via ${AUR_HELPER}: ${FALLBACK_PKGS[*]}"
+    "$AUR_HELPER" -S --noconfirm --needed "${FALLBACK_PKGS[@]}"
+  else
+    echo "WARNING: Not found in pacman repos (install manually from AUR): ${FALLBACK_PKGS[*]}" >&2
+  fi
+fi
 
 info "Done! All extra dependencies are installed."
