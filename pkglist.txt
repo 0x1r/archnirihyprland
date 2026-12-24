@@ -22,6 +22,6 @@ brightnessctl
 gvfs
 gvfs-smb
 inetutils
-dnsutils
+bind
 terminus-font
 ttf-jetbrains-mono-nerd

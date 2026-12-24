@@ -148,9 +148,9 @@ EOF
     is_vm=1
   fi
   gpu_info="$(lspci | grep -iE 'vga|3d|display' || true)"
-  echo "$gpu_info" | grep -qi "intel" && has_intel=1
-  echo "$gpu_info" | grep -qi "nvidia" && has_nvidia=1
-  echo "$gpu_info" | grep -qiE "amd|ati|radeon" && has_amd=1
+  if echo "$gpu_info" | grep -qi "intel"; then has_intel=1; fi
+  if echo "$gpu_info" | grep -qi "nvidia"; then has_nvidia=1; fi
+  if echo "$gpu_info" | grep -qiE '\b(amd|ati|radeon)\b'; then has_amd=1; fi
 
   local gpu_pkgs=() mkinit_mods=()
   if [[ $is_vm -eq 1 ]]; then
@@ -161,12 +161,14 @@ EOF
     mkinit_mods+=(i915)
   fi
   if [[ $has_amd -eq 1 ]]; then
-    gpu_pkgs+=(mesa vulkan-radeon vulkan-icd-loader libva-mesa-driver)
+    gpu_pkgs+=(mesa vulkan-radeon vulkan-icd-loader)
     mkinit_mods+=(amdgpu)
   fi
   if [[ $has_nvidia -eq 1 ]]; then
-    gpu_pkgs+=(nvidia nvidia-utils nvidia-settings)
-    [[ $has_intel -eq 1 || $has_amd -eq 1 ]] && gpu_pkgs+=(nvidia-prime)
+    gpu_pkgs+=(nvidia-open nvidia-utils nvidia-settings)
+    if [[ $has_intel -eq 1 || $has_amd -eq 1 ]]; then
+      gpu_pkgs+=(nvidia-prime)
+    fi
     mkinit_mods+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)
   fi
 
