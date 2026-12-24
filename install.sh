@@ -41,36 +41,43 @@ part1() {
   pacman -Sy --noconfirm archlinux-keyring
 
   echo ""
-  lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT
-  read -rp "Enter target drive to partition (e.g., /dev/nvme0n1 or /dev/sda): " drive
-  [[ -b "$drive" ]] || die "Invalid block device: $drive"
-
-  echo "Note: Create an EFI partition (if not dual-booting) and a Linux root partition."
-  read -rp "Press Enter to open cfdisk on $drive..."
-  cfdisk "$drive"
+  lsblk -d -o NAME,SIZE,TYPE,MODEL
+  read -rp "Do you want to open cfdisk to partition a disk? [y/N]: " run_cfdisk
+  if [[ "${run_cfdisk,,}" == "y" ]]; then
+    read -rp "Enter WHOLE disk to partition (e.g., /dev/nvme0n1 or /dev/sda — NOT a partition): " drive
+    [[ -b "$drive" ]] || die "Invalid block device: $drive"
+    [[ "$(lsblk -no TYPE "$drive" | head -n1)" == "disk" ]] || die "$drive is a partition, not a whole disk! Pass e.g. /dev/sda instead."
+    echo "Note: Create an EFI partition (if not dual-booting) and a Linux root partition."
+    read -rp "Press Enter to open cfdisk on $drive..."
+    cfdisk "$drive"
+  fi
 
   clear
-  lsblk -o NAME,SIZE,TYPE,FSTYPE "$drive"
-  read -rp "Enter Linux root partition (e.g., /dev/nvme0n1p2): " root_part
+  lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT
+  echo ""
+  read -rp "Enter Linux root partition (e.g., /dev/sda2 or /dev/nvme0n1p2): " root_part
   [[ -b "$root_part" ]] || die "Invalid partition: $root_part"
 
-  read -rp "Enter EFI partition (e.g., /dev/nvme0n1p1): " efi_part
-  [[ -b "$efi_part" ]] || die "Invalid partition: $efi_part"
-
-  read -rp "Format EFI partition ($efi_part) as FAT32? (Choose 'n' if dual-booting with existing EFI) [y/N]: " fmt_efi
+  read -rp "Did you create a NEW EFI partition to format? (Choose 'n' if reusing existing EFI like /dev/nvme0n1p2) [y/N]: " fmt_efi
+  read -rp "Enter EFI partition (e.g., /dev/nvme0n1p2, or leave blank to skip): " efi_part
+  if [[ -n "$efi_part" ]]; then
+    [[ -b "$efi_part" ]] || die "Invalid EFI partition: $efi_part"
+  fi
 
   info "Formatting root partition ($root_part) as ext4..."
   mkfs.ext4 -F "$root_part"
 
-  if [[ "${fmt_efi,,}" == "y" ]]; then
+  if [[ -n "$efi_part" && "${fmt_efi,,}" == "y" ]]; then
     info "Formatting EFI partition ($efi_part) as FAT32..."
     mkfs.vfat -F 32 "$efi_part"
   fi
 
   info "Mounting partitions..."
   mount -o noatime "$root_part" /mnt
-  mkdir -p /mnt/boot/efi
-  mount "$efi_part" /mnt/boot/efi
+  if [[ -n "$efi_part" ]]; then
+    mkdir -p /mnt/boot/efi
+    mount "$efi_part" /mnt/boot/efi
+  fi
 
   local ucode_pkg
   ucode_pkg="$(detect_cpu_ucode)"
@@ -185,8 +192,12 @@ EOF
     sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"/GRUB_CMDLINE_LINUX_DEFAULT="\1 nvidia_drm.modeset=1 nvidia_drm.fbdev=1"/' /etc/default/grub
   fi
 
-  grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=GRUB
-  grub-mkconfig -o /boot/grub/grub.cfg
+  if mountpoint -q /boot/efi; then
+    grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=GRUB
+    grub-mkconfig -o /boot/grub/grub.cfg
+  else
+    info "Skipping grub-install (/boot/efi is not mounted). Run grub-mkconfig on your main OS if dual-booting."
+  fi
 
   info "Enabling system services..."
   systemctl enable \
