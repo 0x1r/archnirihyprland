@@ -49,6 +49,30 @@ fi
 info "Installing AUR packages..."
 mapfile -t aur_pkgs < <(read_pkglist "${SCRIPT_DIR}/aurlist.txt")
 yay -S --noconfirm --needed "${aur_pkgs[@]}"
+
+# 5b. Pre-Turing NVIDIA (Maxwell/Pascal/Volta) — nvidia-open does not support these (no GSP)
+gpu_info="$(lspci | grep -iE 'vga|3d|display' || true)"
+if echo "$gpu_info" | grep -qi "nvidia" && \
+   echo "$gpu_info" | grep -qiE '\b(GM|GP|GV)[0-9]{3}|GeForce (MX[123][0-9]{2}|GTX (750|9[0-9]{2}|10[0-9]{2})|GT 1030)|Quadro [MP][0-9]|TITAN (X|Xp|V)\b'; then
+  info "Pre-Turing NVIDIA GPU detected — installing nvidia-580xx-dkms from AUR..."
+  sudo pacman -S --noconfirm --needed dkms linux-headers
+  yay -S --noconfirm --needed nvidia-580xx-utils nvidia-580xx-dkms nvidia-580xx-settings
+  if echo "$gpu_info" | grep -qiE 'intel|amd|ati|radeon'; then
+    sudo pacman -S --noconfirm --needed nvidia-prime
+  fi
+  for mod in nvidia nvidia_modeset nvidia_uvm nvidia_drm; do
+    if ! grep -Eq "^MODULES=\(.*\b${mod}\b" /etc/mkinitcpio.conf; then
+      sudo sed -i "s/^MODULES=(\(.*\))/MODULES=(\1 ${mod})/" /etc/mkinitcpio.conf
+    fi
+  done
+  sudo sed -i 's/^MODULES=( /MODULES=(/' /etc/mkinitcpio.conf
+  if ! grep -q "nvidia_drm.modeset=1" /etc/default/grub; then
+    sudo sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"/GRUB_CMDLINE_LINUX_DEFAULT="\1 nvidia_drm.modeset=1 nvidia_drm.fbdev=1"/' /etc/default/grub
+    sudo grub-mkconfig -o /boot/grub/grub.cfg
+  fi
+  sudo mkinitcpio -P
+fi
+
 rm -rf "${HOME}/.cache/yay/"*
 
 # 6. Enable SDDM (lets you switch between Niri and Hyprland at login)
@@ -74,7 +98,7 @@ ZSH_CUSTOM="${ZSH_CUSTOM:-${HOME}/.oh-my-zsh/custom}"
 
 if [[ -f "${HOME}/.zshrc" ]]; then
   sed -i 's/^ZSH_THEME=.*/ZSH_THEME="powerlevel10k\/powerlevel10k"/' "${HOME}/.zshrc"
-  sed -i 's/^plugins=(.*)/plugins=(git archlinux zsh-syntax-highlighting zsh-autosuggestions)/' "${HOME}/.zshrc"
+  sed -i 's/^plugins=(.*)/plugins=(git archlinux zsh-autosuggestions zsh-syntax-highlighting)/' "${HOME}/.zshrc"
 fi
 
 if [[ "$SHELL" != "/bin/zsh" ]]; then

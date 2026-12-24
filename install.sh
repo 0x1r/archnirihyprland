@@ -143,13 +143,20 @@ EOF
   fi
 
   # Auto-detect GPUs via lspci (and VM guest via systemd-detect-virt)
-  local gpu_info has_intel=0 has_nvidia=0 has_amd=0 is_vm=0
+  local gpu_info has_intel=0 has_nvidia=0 has_nvidia_legacy=0 has_amd=0 is_vm=0
   if systemd-detect-virt --vm --quiet 2>/dev/null; then
     is_vm=1
   fi
   gpu_info="$(lspci | grep -iE 'vga|3d|display' || true)"
   if echo "$gpu_info" | grep -qi "intel"; then has_intel=1; fi
-  if echo "$gpu_info" | grep -qi "nvidia"; then has_nvidia=1; fi
+  if echo "$gpu_info" | grep -qi "nvidia"; then
+    has_nvidia=1
+    # Maxwell / Pascal / Volta (no GSP) are unsupported by nvidia-open (590+ / 620+)
+    # and require the AUR nvidia-580xx-dkms branch, installed in post-install.sh.
+    if echo "$gpu_info" | grep -qiE '\b(GM|GP|GV)[0-9]{3}|GeForce (MX[123][0-9]{2}|GTX (750|9[0-9]{2}|10[0-9]{2})|GT 1030)|Quadro [MP][0-9]|TITAN (X|Xp|V)\b'; then
+      has_nvidia_legacy=1
+    fi
+  fi
   if echo "$gpu_info" | grep -qiE '\b(amd|ati|radeon)\b'; then has_amd=1; fi
 
   local gpu_pkgs=() mkinit_mods=()
@@ -165,14 +172,19 @@ EOF
     mkinit_mods+=(amdgpu)
   fi
   if [[ $has_nvidia -eq 1 ]]; then
-    gpu_pkgs+=(nvidia-open nvidia-utils nvidia-settings)
-    if [[ $has_intel -eq 1 || $has_amd -eq 1 ]]; then
-      gpu_pkgs+=(nvidia-prime)
+    if [[ $has_nvidia_legacy -eq 1 ]]; then
+      gpu_pkgs+=(dkms)
+      info "Pre-Turing NVIDIA GPU detected (no GSP); deferring nvidia-580xx-dkms to post-install.sh."
+    else
+      gpu_pkgs+=(nvidia-open nvidia-utils nvidia-settings)
+      if [[ $has_intel -eq 1 || $has_amd -eq 1 ]]; then
+        gpu_pkgs+=(nvidia-prime)
+      fi
+      mkinit_mods+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)
     fi
-    mkinit_mods+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)
   fi
 
-  info "Detected — VM:${is_vm} Intel:${has_intel} AMD:${has_amd} NVIDIA:${has_nvidia}"
+  info "Detected — VM:${is_vm} Intel:${has_intel} AMD:${has_amd} NVIDIA:${has_nvidia} (legacy:${has_nvidia_legacy})"
   pacman -S --noconfirm --needed \
     grub efibootmgr os-prober mtools dosfstools ntfs-3g \
     pacman-contrib reflector rsync openssh avahi nss-mdns \
@@ -190,7 +202,7 @@ EOF
   if ! grep -q "GRUB_DISABLE_OS_PROBER=false" /etc/default/grub; then
     echo "GRUB_DISABLE_OS_PROBER=false" >> /etc/default/grub
   fi
-  if [[ $has_nvidia -eq 1 ]]; then
+  if [[ $has_nvidia -eq 1 && $has_nvidia_legacy -eq 0 ]]; then
     sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"/GRUB_CMDLINE_LINUX_DEFAULT="\1 nvidia_drm.modeset=1 nvidia_drm.fbdev=1"/' /etc/default/grub
   fi
 

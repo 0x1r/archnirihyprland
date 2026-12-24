@@ -12,7 +12,7 @@ Then log out and select **Niri** or **Hyprland** in SDDM.
 
 ## Option B: Fresh Arch Install (Two Phases)
 1. **Live ISO (`install.sh`):**
-   * Auto-detects CPU microcode (`intel-ucode` / `amd-ucode`) and GPUs (`i915` / `amdgpu` / `nvidia`).
+   * Auto-detects CPU microcode (`intel-ucode` / `amd-ucode`) and GPUs (`i915` / `amdgpu` / `nvidia` — installs `nvidia-open` for Turing+ and defers pre-Turing Maxwell/Pascal/Volta GPUs to `nvidia-580xx-dkms` from AUR in `post-install.sh`).
    * Configures ZRAM (`zstd`), `noatime`, `Color` + `ILoveCandy` + `ParallelDownloads = 15`, `MAKEFLAGS="-j$(nproc)"`, `paccache.timer`, and `power-profiles-daemon`.
    * Leaves `fstrim` and `reflector` manual (no background timers) and avoids `multilib` bloat.
 2. **First Boot (`post-install.sh`):**
@@ -40,8 +40,13 @@ Both `install.sh` and `setup-compositors.sh` **automatically detect** when runni
 ## Default Keybinds (Both Niri & Hyprland)
 * `Super + Enter`: Open `kitty` terminal
 * `Super + Space`: Toggle Dux Modular Shell (`dms`) spotlight/launcher
+* `Super + L` / `Super + Shift + L`: Lock screen / lock and suspend (Niri)
+* `Super + V`: Toggle clipboard history (Niri)
+* `Super + D`: Toggle show desktop / empty workspace (Niri)
+* `Super + T`: Toggle floating window (Niri)
 * `Super + Q`: Close active window
 * `Super + F`: Maximize / Fullscreen
 * `Super + Arrow Keys`: Focus window / column
 * `Super + 1..5`: Switch workspace
+* `Super + Shift + S` (or `Print`): Interactive area screenshot (Niri)
 * `Super + Shift + E`: Exit session (return to SDDM to try the other compositor)

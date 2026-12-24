@@ -64,7 +64,7 @@ font_family      JetBrainsMono Nerd Font
 bold_font        auto
 italic_font      auto
 bold_italic_font auto
-font_size        11.0
+font_size        20.0
 confirm_os_window_close 0
 window_padding_width 6
 EOF
@@ -83,29 +83,94 @@ cat > "$CHEATSHEET" <<'EOF'
  [ESSENTIALS]
   Super + Enter          Open Kitty terminal
   Super + Space          Open Dux (DMS) App Launcher / Spotlight
+  Super + L              Lock screen (DMS)
+  Super + Shift + L      Lock screen and suspend (deep sleep)
+  Super + V              Toggle clipboard history (DMS)
+  Super + D              Toggle show desktop (empty workspace)
   Super + Q              Close active window
   Super + /  (or F1)     Show this cheatsheet
   Super + Shift + /      Show Niri built-in hotkey overlay (Niri only)
   Super + Shift + E      Logout / Return to SDDM (switch Niri <-> Hyprland)
 
  [NAVIGATION & WINDOWS]
-  Super + Arrow / HJKL   Focus window / column
+  Super + Arrow / HJK    Focus window / column
   Super + Shift + Arrow  Move window / column
   Super + 1..5           Switch to workspace 1..5
   Super + Shift + 1..5   Move window to workspace 1..5
   Super + F              Maximize column (Niri) / Fullscreen (Hyprland)
-  Super + Shift + F      Fullscreen window (Niri)
+  Super + Shift + F      Toggle top bar visibility (DMS)
   Super + R              Cycle column width 33% / 50% / 66% (Niri)
   Super + C              Center focused column (Niri)
-  Super + V              Toggle floating window
+  Super + T              Toggle floating window
 
  [SCREENSHOTS & MEDIA]
-  Print                  Interactive area screenshot (Niri)
-  Ctrl + Print           Screenshot entire screen
-  Alt + Print            Screenshot active window
+  Super+Shift+S / Print  Interactive area screenshot (Niri)
+  Super+Ctrl+S / C+Print Screenshot entire screen
+  Super+Alt+S / A+Print  Screenshot active window
   Volume / Brightness    Hardware media keys work automatically
 ====================================================================
 EOF
+
+# ------------------------------------------------------------------------------
+# 1b. Show-desktop toggle helper (~/.config/niri/show-desktop.py)
+# ------------------------------------------------------------------------------
+SHOW_DESKTOP="${HOME}/.config/niri/show-desktop.py"
+cat > "$SHOW_DESKTOP" <<'EOF'
+#!/usr/bin/env python3
+import json
+import os
+import subprocess
+from pathlib import Path
+
+STATE_FILE = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "niri-show-desktop"
+
+
+def main() -> None:
+    out = subprocess.check_output(["niri", "msg", "-j", "workspaces"], text=True)
+    workspaces = json.loads(out)
+
+    current = next((w for w in workspaces if w.get("is_focused")), None)
+    if current is None:
+        return
+
+    same_output = [w for w in workspaces if w.get("output") == current.get("output")]
+    empty_workspaces = [w for w in same_output if w.get("active_window_id") is None]
+
+    # Currently showing a workspace with windows -> switch to empty workspace (desktop)
+    if current.get("active_window_id") is not None:
+        if not empty_workspaces:
+            return
+        target = max(empty_workspaces, key=lambda w: w["idx"])
+        STATE_FILE.write_text(str(current["id"]))
+        subprocess.run(
+            ["niri", "msg", "action", "focus-workspace", str(target["idx"])],
+            check=False,
+        )
+        return
+
+    # Already on an empty workspace -> restore previously saved workspace if present
+    if STATE_FILE.exists():
+        saved_id = STATE_FILE.read_text().strip()
+        STATE_FILE.unlink(missing_ok=True)
+        prev = next(
+            (w for w in same_output if str(w.get("id")) == saved_id),
+            None,
+        )
+        if prev is not None and prev["id"] != current["id"]:
+            subprocess.run(
+                ["niri", "msg", "action", "focus-workspace", str(prev["idx"])],
+                check=False,
+            )
+            return
+
+    # Fallback if user navigated manually or saved workspace was closed
+    subprocess.run(["niri", "msg", "action", "focus-workspace-previous"], check=False)
+
+
+if __name__ == "__main__":
+    main()
+EOF
+chmod +x "$SHOW_DESKTOP"
 
 # ------------------------------------------------------------------------------
 # 2. Niri Configuration (~/.config/niri/config.kdl)
@@ -129,18 +194,7 @@ input {
     focus-follows-mouse max-scroll-amount="0%"
 }
 
-// Monitor layout (eDP-1 laptop 1366x768 + HDMI-A-1 external 1920x1080)
-output "eDP-1" {
-    mode "1366x768"
-    scale 1
-    position x=0 y=0
-}
-
-output "HDMI-A-1" {
-    mode "1920x1080"
-    scale 1
-    position x=1366 y=0
-}
+// Monitor layout is managed by DMS (see dms/outputs.kdl and ~/.config/dms/monitors.json)
 
 layout {
     gaps 8
@@ -183,13 +237,16 @@ binds {
 
     Mod+Q      { close-window; }
     Mod+F      { maximize-column; }
-    Mod+Shift+F { fullscreen-window; }
+    Mod+Shift+F { spawn "dms" "ipc" "call" "bar" "toggle" "index" "0"; }
     Mod+R      { switch-preset-column-width; }
     Mod+C      { center-column; }
-    Mod+V      { toggle-window-floating; }
+    Mod+T       { toggle-window-floating; }
+    Mod+D       { spawn-sh "$HOME/.config/niri/show-desktop.py"; }
+    Mod+V       { spawn "dms" "ipc" "call" "clipboard" "toggle"; }
+    Mod+L       { spawn "dms" "ipc" "call" "lock" "lock"; }
+    Mod+Shift+L { spawn-sh "dms ipc call lock lock && sleep 1 && systemctl suspend"; }
 
     Mod+H     { focus-column-left; }
-    Mod+L     { focus-column-right; }
     Mod+J     { focus-window-down; }
     Mod+K     { focus-window-up; }
     Mod+Left  { focus-column-left; }
@@ -214,9 +271,12 @@ binds {
     Mod+Shift+4 { move-column-to-workspace 4; }
     Mod+Shift+5 { move-column-to-workspace 5; }
 
-    Print      { screenshot; }
-    Ctrl+Print { screenshot-screen; }
-    Alt+Print  { screenshot-window; }
+    Print       { screenshot; }
+    Ctrl+Print  { screenshot-screen; }
+    Alt+Print   { screenshot-window; }
+    Mod+Shift+S { screenshot; }
+    Mod+Ctrl+S  { screenshot-screen; }
+    Mod+Alt+S   { screenshot-window; }
 
     XF86AudioRaiseVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
     XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
@@ -226,7 +286,12 @@ binds {
 
     Mod+Shift+E { quit; }
 }
+
+// DMS Include Configs
+include "dms/outputs.kdl"
 EOF
+  mkdir -p "${HOME}/.config/niri/dms"
+  touch "${HOME}/.config/niri/dms/outputs.kdl"
 else
   info "Keeping existing $NIRI_CFG (cheatsheet saved at $CHEATSHEET)."
 fi
