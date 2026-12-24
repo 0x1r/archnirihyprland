@@ -24,6 +24,7 @@ DESIRED_PKGS=(
   umbriel
   xdg-desktop-portal-umbriel
   noctalia
+  kanshi
   luciole
 )
 
@@ -48,12 +49,32 @@ fi
 # so ~/.config/niri and ~/.config/dms are NEVER touched or mixed.
 UMBRIEL_DIR="${HOME}/.config/umbriel"
 NOCTALIA_DIR="${HOME}/.config/noctalia"
+KANSHI_DIR="${HOME}/.config/kanshi"
 UMBRIEL_CFG="${UMBRIEL_DIR}/config.toml"
+KANSHI_CFG="${KANSHI_DIR}/config"
 
 : > "$DIR_MANIFEST"
 if [[ ! -d "$NOCTALIA_DIR" ]]; then
   mkdir -p "$NOCTALIA_DIR"
   echo "$NOCTALIA_DIR" >> "$DIR_MANIFEST"
+fi
+
+if [[ ! -f "$KANSHI_CFG" ]]; then
+  if [[ ! -d "$KANSHI_DIR" ]]; then
+    mkdir -p "$KANSHI_DIR"
+    echo "$KANSHI_DIR" >> "$DIR_MANIFEST"
+  fi
+  info "Writing kanshi monitor auto-switch config to $KANSHI_CFG..."
+  cat > "$KANSHI_CFG" <<'EOF'
+profile docked {
+    output HDMI-A-1 enable mode 1920x1080@74.973Hz position 0,0 scale 1
+    output eDP-1 disable
+}
+
+profile undocked {
+    output eDP-1 enable mode 1366x768@60.003Hz position 0,0 scale 1
+}
+EOF
 fi
 
 if [[ ! -f "$UMBRIEL_CFG" ]]; then
@@ -69,6 +90,7 @@ if [[ ! -f "$UMBRIEL_CFG" ]]; then
 [general]
 autostart = [
     "noctalia",
+    "kanshi",
     "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
 ]
 mod_key = "Super"
@@ -115,16 +137,16 @@ default_extent_fraction = 0.5
 "Mod+3"           = "workspace-switch --index 3"
 "Mod+4"           = "workspace-switch --index 4"
 "Mod+5"           = "workspace-switch --index 5"
-"Mod+Shift+1"     = "window-to-workspace --index 1"
-"Mod+Shift+2"     = "window-to-workspace --index 2"
-"Mod+Shift+3"     = "window-to-workspace --index 3"
-"Mod+Shift+4"     = "window-to-workspace --index 4"
-"Mod+Shift+5"     = "window-to-workspace --index 5"
+"Mod+Shift+1"     = "window-move-to-workspace --index 1"
+"Mod+Shift+2"     = "window-move-to-workspace --index 2"
+"Mod+Shift+3"     = "window-move-to-workspace --index 3"
+"Mod+Shift+4"     = "window-move-to-workspace --index 4"
+"Mod+Shift+5"     = "window-move-to-workspace --index 5"
 
 # Screenshots (via Noctalia)
 "Print"           = "spawn noctalia msg screenshot-region"
-"Ctrl+Print"      = "spawn noctalia msg screenshot-output"
-"Alt+Print"       = "spawn noctalia msg screenshot-all"
+"Ctrl+Print"      = "spawn noctalia msg screenshot-fullscreen"
+"Alt+Print"       = "spawn noctalia msg screenshot-fullscreen all"
 "Mod+Shift+S"     = "spawn noctalia msg screenshot-region"
 
 # Exit back to SDDM (pick Niri anytime to return)

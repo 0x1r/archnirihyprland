@@ -39,7 +39,9 @@ Or pass flags directly to skip the prompts:
      2) Remove existing DE and replace it with niri
    ```
    - **Option 1 (Recommended):** keeps your old DE intact so you can test your new session from SDDM first.
-   - **Option 2 (Replace):** installs & enables **SDDM** first (disabling `gdm` if removing GNOME), lists every package to remove, asks for final `y/N` confirmation, and runs safe `pacman -Rs` (never `-Rc`).
+   - **Option 2 (Replace):** installs & enables **SDDM** first (disabling `gdm` if removing GNOME), disables & purges **`baloo`** (KDE file indexer), lists every DE/bloat package to remove (`konsole`, `dolphin`, `kate`, `okular`, `gwenview`, `spectacle`, `elisa`, `haruna`, `ark`, `baloo`, `cachyos-kde-settings`, etc.), asks for final `y/N` confirmation, and runs safe `pacman -Rs` (never `-Rc`).
+6. **Optionally strips extra CachyOS GUI bloat** (`cachyos-hello`, `cachyos-packageinstaller`, `baloo`, `baloo-widgets`, `octopi`, etc.) while keeping `cachyos-settings`, the CachyOS kernel, and `chwd` intact.
+7. **Optionally runs `../dependencies.sh`** (`mpv`, `gtk3`, `webkit2gtk-4.1`, `luciole`, `neovim`).
 
 ## GPU Drivers on CachyOS
 CachyOS ships `chwd`, which handles both modern NVIDIA and legacy pre-Turing GPUs (like Maxwell/Pascal `580xx` / MX150) automatically — so this script leaves driver management to CachyOS:

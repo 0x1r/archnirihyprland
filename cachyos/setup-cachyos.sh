@@ -157,7 +157,7 @@ declare -A DE_CHECKS=(
 )
 
 declare -A DE_PKGS=(
-  ["KDE Plasma"]="plasma-meta plasma-desktop plasma-workspace kwin plasma-nm plasma-pa plasma-systemmonitor powerdevil breeze breeze-gtk discover systemsettings"
+  ["KDE Plasma"]="plasma-meta plasma-desktop plasma-workspace kwin plasma-nm plasma-pa plasma-systemmonitor powerdevil breeze breeze-gtk discover systemsettings baloo baloo-widgets plasma-welcome plasma-browser-integration plasma-thunderbolt plasma-vault plasma-firewall krunner kscreen konsole dolphin ark kate kwrite spectacle gwenview okular elisa haruna kwalletmanager partitionmanager cachyos-kde-settings"
   ["GNOME"]="gnome gnome-shell gnome-control-center gnome-session gnome-terminal nautilus mutter"
   ["XFCE"]="xfce4 xfce4-goodies xfce4-session xfwm4 xfdesktop xfce4-panel xfce4-settings"
   ["Cinnamon"]="cinnamon cinnamon-translations nemo"
@@ -212,6 +212,19 @@ if [[ ${#DETECTED_DES[@]} -gt 0 ]]; then
       warn "Tip: If you're currently logged into that DE, finish removing it or reboot right after."
       read -rp "Confirm removal? [y/N]: " confirm_rm
       if [[ "${confirm_rm,,}" == "y" ]]; then
+        # Stop KDE Baloo background file indexer immediately if present
+        if command -v balooctl6 &>/dev/null; then
+          info "Disabling and purging Baloo file indexer..."
+          balooctl6 suspend 2>/dev/null || true
+          balooctl6 disable 2>/dev/null || true
+          balooctl6 purge 2>/dev/null || true
+        elif command -v balooctl &>/dev/null; then
+          info "Disabling and purging Baloo file indexer..."
+          balooctl suspend 2>/dev/null || true
+          balooctl disable 2>/dev/null || true
+          balooctl purge 2>/dev/null || true
+        fi
+
         info "Removing old desktop environment packages..."
         # Use -R (or -Rs) without -c so shared libs / SDDM / DMS are never ripped out
         sudo pacman -Rs --noconfirm "${REMOVE_LIST[@]}" || {
@@ -231,7 +244,49 @@ else
   ensure_dm
 fi
 
-# 9. Helpful reminder for CachyOS hardware/GPU drivers (e.g. legacy NVIDIA 580xx on Pascal)
+# 9. Optional: Strip extra CachyOS GUI bloat (keeps kernel, cachyos-settings, chwd, network, audio intact)
+BLOAT_CANDIDATES=(
+  cachyos-hello
+  cachyos-packageinstaller
+  baloo
+  baloo-widgets
+  btrfs-assistant
+  snapper-support
+  octopi
+  pamac-aur
+)
+BLOAT_FOUND=()
+for pkg in "${BLOAT_CANDIDATES[@]}"; do
+  if pacman -Qq "$pkg" &>/dev/null; then
+    BLOAT_FOUND+=("$pkg")
+  fi
+done
+if [[ ${#BLOAT_FOUND[@]} -gt 0 ]]; then
+  echo ""
+  echo "Optional CachyOS/indexer bloat detected:"
+  printf '  %s\n' "${BLOAT_FOUND[@]}"
+  read -rp "Disable Baloo (if present) and remove these extra packages? [y/N]: " strip_bloat
+  if [[ "${strip_bloat,,}" == "y" ]]; then
+    if command -v balooctl6 &>/dev/null; then
+      balooctl6 disable 2>/dev/null || true
+      balooctl6 purge 2>/dev/null || true
+    elif command -v balooctl &>/dev/null; then
+      balooctl disable 2>/dev/null || true
+      balooctl purge 2>/dev/null || true
+    fi
+    sudo pacman -Rs --noconfirm "${BLOAT_FOUND[@]}" || sudo pacman -R --noconfirm "${BLOAT_FOUND[@]}" || warn "Some packages could not be removed automatically."
+  fi
+fi
+
+# 10. Optional: Install Nuvio dependencies, Luciole, and Neovim (dependencies.sh)
+if [[ -x "${REPO_DIR}/dependencies.sh" ]]; then
+  read -rp $'\nInstall extra dependencies from dependencies.sh (mpv, gtk3, webkit2gtk-4.1, luciole, neovim)? [y/N]: ' install_deps
+  if [[ "${install_deps,,}" == "y" ]]; then
+    "${REPO_DIR}/dependencies.sh"
+  fi
+fi
+
+# 11. Helpful reminder for CachyOS hardware/GPU drivers (e.g. legacy NVIDIA 580xx on Pascal)
 if command -v chwd &>/dev/null; then
   info "Note: CachyOS manages GPU drivers via 'chwd' (run 'sudo chwd -a' if you ever need to auto-detect/fix NVIDIA drivers)."
 fi

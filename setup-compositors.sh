@@ -467,8 +467,8 @@ if [[ $INSTALL_UMBRIEL -eq 1 ]]; then
   mkdir -p "$(dirname "$UMBRIEL_CFG")"
   if [[ "$SHELL_CHOICE" == "noctalia" ]]; then
     UMB_SHOT_REGION="spawn noctalia msg screenshot-region"
-    UMB_SHOT_OUTPUT="spawn noctalia msg screenshot-output"
-    UMB_SHOT_ALL="spawn noctalia msg screenshot-all"
+    UMB_SHOT_OUTPUT="spawn noctalia msg screenshot-fullscreen"
+    UMB_SHOT_ALL="spawn noctalia msg screenshot-fullscreen all"
   else
     UMB_SHOT_REGION='spawn grim -g \"$(slurp)\" - | wl-copy'
     UMB_SHOT_OUTPUT="spawn grim - | wl-copy"
@@ -521,11 +521,11 @@ default_extent_fraction = 0.5
 "Mod+4"           = "workspace-switch --index 4"
 "Mod+5"           = "workspace-switch --index 5"
 
-"Mod+Shift+1"     = "window-to-workspace --index 1"
-"Mod+Shift+2"     = "window-to-workspace --index 2"
-"Mod+Shift+3"     = "window-to-workspace --index 3"
-"Mod+Shift+4"     = "window-to-workspace --index 4"
-"Mod+Shift+5"     = "window-to-workspace --index 5"
+"Mod+Shift+1"     = "window-move-to-workspace --index 1"
+"Mod+Shift+2"     = "window-move-to-workspace --index 2"
+"Mod+Shift+3"     = "window-move-to-workspace --index 3"
+"Mod+Shift+4"     = "window-move-to-workspace --index 4"
+"Mod+Shift+5"     = "window-move-to-workspace --index 5"
 
 "Print"           = "${UMB_SHOT_REGION}"
 "Ctrl+Print"      = "${UMB_SHOT_OUTPUT}"
