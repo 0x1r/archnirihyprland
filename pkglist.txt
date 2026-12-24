@@ -6,32 +6,22 @@ file-roller
 xdg-user-dirs
 xdg-utils
 
-# --- Browsers & Productivity ---
+# --- Browser ---
 firefox
-libreoffice-fresh
-obs-studio
-kdenlive
-vlc
-mpv
-nsxiv
-yt-dlp
 
-# --- CLI & Dev Tools ---
+# --- CLI, System & Laptop Utilities ---
 zsh
 zsh-completions
 neovim
-nodejs
-npm
 fastfetch
 htop
 bash-completion
-flatpak
+brightnessctl
 
 # --- Filesystems, Networking & Fonts ---
 gvfs
 gvfs-smb
-nfs-utils
 inetutils
 dnsutils
 terminus-font
-ttf-fantasque-nerd
+ttf-jetbrains-mono-nerd

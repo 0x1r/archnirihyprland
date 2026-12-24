@@ -1,10 +1,7 @@
-# --- Browsers & Apps ---
+# --- Browser, Editor & Chat ---
 google-chrome
-brave-bin
 visual-studio-code-bin
-sublime-text-4
 telegram-desktop-bin
 
-# --- Fonts ---
-ttf-meslo-nerd-font-powerlevel10k
+# --- Emoji Font ---
 ttf-joypixels

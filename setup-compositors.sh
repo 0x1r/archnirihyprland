@@ -1,13 +1,13 @@
-a#!/usr/bin/env bash
+#!/usr/bin/env bash
 # Standalone Setup: Install & Configure BOTH (Niri + Dux Shell) and (Hyprland + Dux Shell)
-# Safe to run on an existing Arch Linux system or called by post-install.sh
+# Optimized for Intel UHD 620 / NVIDIA Optimus, JetBrainsMono Nerd Font, eDP-1 (1366x768) + HDMI-A-1 (1920x1080)
 set -euo pipefail
 
 info() { echo -e "\n\033[1;34m==>\033[0m \033[1m$*\033[0m"; }
 
 [[ $EUID -ne 0 ]] || { echo "Run as your normal user (uses sudo)." >&2; exit 1; }
 
-info "Installing Niri, Hyprland, Dux Modular Shell (dms), portals, and terminal..."
+info "Installing Niri, Hyprland, Dux Modular Shell (dms), portals, fonts, and terminal..."
 sudo pacman -S --noconfirm --needed \
   niri \
   hyprland \
@@ -25,7 +25,9 @@ sudo pacman -S --noconfirm --needed \
   polkit-gnome \
   grim \
   slurp \
-  wl-clipboard
+  wl-clipboard \
+  brightnessctl \
+  ttf-jetbrains-mono-nerd
 
 # Detect VM guest (QEMU/KVM)
 IS_VM=0
@@ -45,21 +47,74 @@ for dev in /sys/class/drm/card[0-9]*/device/vendor; do
   fi
 done
 
-# Initialize Dux Modular Shell (DMS) defaults
 if command -v dms &>/dev/null; then
   info "Running dms setup..."
   dms setup || true
 fi
 
 # ------------------------------------------------------------------------------
-# 1. Niri Configuration (~/.config/niri/config.kdl)
+# 0. Kitty Terminal Config (JetBrainsMono Nerd Font)
+# ------------------------------------------------------------------------------
+KITTY_CFG="${HOME}/.config/kitty/kitty.conf"
+mkdir -p "$(dirname "$KITTY_CFG")"
+if [[ ! -f "$KITTY_CFG" ]]; then
+  info "Configuring Kitty with JetBrainsMono Nerd Font..."
+  cat > "$KITTY_CFG" <<'EOF'
+font_family      JetBrainsMono Nerd Font
+bold_font        auto
+italic_font      auto
+bold_italic_font auto
+font_size        11.0
+confirm_os_window_close 0
+window_padding_width 6
+EOF
+fi
+
+# ------------------------------------------------------------------------------
+# 1. Cheatsheet (~/.config/niri/cheatsheet.txt)
+# ------------------------------------------------------------------------------
+CHEATSHEET="${HOME}/.config/niri/cheatsheet.txt"
+mkdir -p "$(dirname "$CHEATSHEET")"
+cat > "$CHEATSHEET" <<'EOF'
+====================================================================
+   NIRI & HYPRLAND + DUX MODULAR SHELL (DMS) — QUICK CHEATSHEET
+====================================================================
+
+ [ESSENTIALS]
+  Super + Enter          Open Kitty terminal
+  Super + Space          Open Dux (DMS) App Launcher / Spotlight
+  Super + Q              Close active window
+  Super + /  (or F1)     Show this cheatsheet
+  Super + Shift + /      Show Niri built-in hotkey overlay (Niri only)
+  Super + Shift + E      Logout / Return to SDDM (switch Niri <-> Hyprland)
+
+ [NAVIGATION & WINDOWS]
+  Super + Arrow / HJKL   Focus window / column
+  Super + Shift + Arrow  Move window / column
+  Super + 1..5           Switch to workspace 1..5
+  Super + Shift + 1..5   Move window to workspace 1..5
+  Super + F              Maximize column (Niri) / Fullscreen (Hyprland)
+  Super + Shift + F      Fullscreen window (Niri)
+  Super + R              Cycle column width 33% / 50% / 66% (Niri)
+  Super + C              Center focused column (Niri)
+  Super + V              Toggle floating window
+
+ [SCREENSHOTS & MEDIA]
+  Print                  Interactive area screenshot (Niri)
+  Ctrl + Print           Screenshot entire screen
+  Alt + Print            Screenshot active window
+  Volume / Brightness    Hardware media keys work automatically
+====================================================================
+EOF
+
+# ------------------------------------------------------------------------------
+# 2. Niri Configuration (~/.config/niri/config.kdl)
 # ------------------------------------------------------------------------------
 NIRI_CFG="${HOME}/.config/niri/config.kdl"
-mkdir -p "$(dirname "$NIRI_CFG")"
 if [[ ! -f "$NIRI_CFG" ]]; then
-  info "Creating smooth Niri + Dux Shell config at $NIRI_CFG..."
+  info "Creating optimized Niri + Dux Shell config at $NIRI_CFG..."
   cat > "$NIRI_CFG" <<'EOF'
-// Niri + Dux Modular Shell (DMS) Configuration
+// Niri + Dux Modular Shell (DMS) — Optimized Configuration
 input {
     keyboard {
         xkb {
@@ -69,7 +124,22 @@ input {
     touchpad {
         tap
         natural-scroll
+        dwt
     }
+    focus-follows-mouse max-scroll-amount="0%"
+}
+
+// Monitor layout (eDP-1 laptop 1366x768 + HDMI-A-1 external 1920x1080)
+output "eDP-1" {
+    mode "1366x768"
+    scale 1
+    position x=0 y=0
+}
+
+output "HDMI-A-1" {
+    mode "1920x1080"
+    scale 1
+    position x=1366 y=0
 }
 
 layout {
@@ -93,6 +163,13 @@ animations {
 }
 
 prefer-no-csd
+screenshot-path "~/Pictures/Screenshots/Screenshot from %Y-%m-%d %H-%M-%S.png"
+
+window-rule {
+    match app-id="^cheatsheet$"
+    open-floating true
+    default-column-width { proportion 0.6; }
+}
 
 spawn-at-startup "dms" "run"
 spawn-at-startup "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
@@ -100,9 +177,16 @@ spawn-at-startup "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
 binds {
     Mod+Return { spawn "kitty"; }
     Mod+Space  { spawn "dms" "ipc" "call" "spotlight" "toggle"; }
+    Mod+Slash  { spawn "kitty" "--class" "cheatsheet" "-e" "sh" "-c" "cat ~/.config/niri/cheatsheet.txt; echo; echo 'Press any key to close...'; read -n 1 -s"; }
+    Mod+F1     { spawn "kitty" "--class" "cheatsheet" "-e" "sh" "-c" "cat ~/.config/niri/cheatsheet.txt; echo; echo 'Press any key to close...'; read -n 1 -s"; }
+    Mod+Shift+Slash { show-hotkey-overlay; }
+
     Mod+Q      { close-window; }
     Mod+F      { maximize-column; }
     Mod+Shift+F { fullscreen-window; }
+    Mod+R      { switch-preset-column-width; }
+    Mod+C      { center-column; }
+    Mod+V      { toggle-window-floating; }
 
     Mod+H     { focus-column-left; }
     Mod+L     { focus-column-right; }
@@ -130,16 +214,25 @@ binds {
     Mod+Shift+4 { move-column-to-workspace 4; }
     Mod+Shift+5 { move-column-to-workspace 5; }
 
-    Mod+R { switch-preset-column-width; }
+    Print      { screenshot; }
+    Ctrl+Print { screenshot-screen; }
+    Alt+Print  { screenshot-window; }
+
+    XF86AudioRaiseVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
+    XF86AudioMute        allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
+    XF86MonBrightnessUp   { spawn "brightnessctl" "set" "5%+"; }
+    XF86MonBrightnessDown { spawn "brightnessctl" "set" "5%-"; }
+
     Mod+Shift+E { quit; }
 }
 EOF
 else
-  info "Keeping existing $NIRI_CFG (ensure 'spawn-at-startup \"dms\" \"run\"' is present)."
+  info "Keeping existing $NIRI_CFG (cheatsheet saved at $CHEATSHEET)."
 fi
 
 # ------------------------------------------------------------------------------
-# 2. Hyprland Configuration (~/.config/hypr/hyprland.conf)
+# 3. Hyprland Configuration (~/.config/hypr/hyprland.conf)
 # ------------------------------------------------------------------------------
 HYPR_CFG="${HOME}/.config/hypr/hyprland.conf"
 mkdir -p "$(dirname "$HYPR_CFG")"
@@ -147,6 +240,8 @@ if [[ ! -f "$HYPR_CFG" ]]; then
   info "Creating zero-jitter Hyprland + Dux Shell config at $HYPR_CFG..."
   {
     echo "# Hyprland + Dux Modular Shell (DMS) Configuration"
+    echo "monitor=eDP-1,1366x768,0x0,1"
+    echo "monitor=HDMI-A-1,1920x1080,1366x0,1"
     echo "monitor=,preferred,auto,1"
     echo ""
     if [[ -n "$INTEL_CARD" && $IS_VM -eq 0 ]]; then
@@ -212,10 +307,16 @@ misc {
     disable_hyprland_logo = true
 }
 
+windowrulev2 = float, class:^(cheatsheet)$
+windowrulev2 = size 760 520, class:^(cheatsheet)$
+windowrulev2 = center, class:^(cheatsheet)$
+
 $mainMod = SUPER
 
 bind = $mainMod, Return, exec, kitty
 bind = $mainMod, Space, exec, dms ipc call spotlight toggle
+bind = $mainMod, Slash, exec, kitty --class cheatsheet -e sh -c "cat ~/.config/niri/cheatsheet.txt; echo; echo 'Press any key to close...'; read -n 1 -s"
+bind = $mainMod, F1, exec, kitty --class cheatsheet -e sh -c "cat ~/.config/niri/cheatsheet.txt; echo; echo 'Press any key to close...'; read -n 1 -s"
 bind = $mainMod, Q, killactive,
 bind = $mainMod, F, fullscreen,
 bind = $mainMod, V, togglefloating,
@@ -238,12 +339,19 @@ bind = $mainMod SHIFT, 3, movetoworkspace, 3
 bind = $mainMod SHIFT, 4, movetoworkspace, 4
 bind = $mainMod SHIFT, 5, movetoworkspace, 5
 
+bindel = , XF86AudioRaiseVolume, exec, wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+
+bindel = , XF86AudioLowerVolume, exec, wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-
+bindl = , XF86AudioMute, exec, wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+bindel = , XF86MonBrightnessUp, exec, brightnessctl set 5%+
+bindel = , XF86MonBrightnessDown, exec, brightnessctl set 5%-
+
 bindm = $mainMod, mouse:272, movewindow
 bindm = $mainMod, mouse:273, resizewindow
 EOF
   } > "$HYPR_CFG"
 else
-  info "Keeping existing $HYPR_CFG (ensure 'exec-once = dms run' is present)."
+  info "Keeping existing $HYPR_CFG (cheatsheet saved at $CHEATSHEET)."
 fi
 
 info "Setup complete! Log out and pick either 'Niri' or 'Hyprland' in your display manager."
+info "Press Super + / (or Super + F1) anytime to open your commands cheatsheet!"
